@@ -13,12 +13,24 @@ describe('App', () => {
 		expect(baseElement).toBeTruthy();
 	});
 
-	it('should have a greeting as the title', () => {
-		const { getAllByText } = render(
+	it('renders navigation links', () => {
+		const { getByText } = render(
 			<BrowserRouter>
 				<App />
 			</BrowserRouter>
 		);
-		expect(getAllByText(new RegExp('Welcome @vydavky/vydavky', 'gi')).length > 0).toBeTruthy();
+		expect(getByText('Import')).toBeTruthy();
+		expect(getByText('Transakcie')).toBeTruthy();
+		expect(getByText('Prehľad')).toBeTruthy();
+		expect(getByText('Kategórie')).toBeTruthy();
+	});
+
+	it('defaults to the import page', () => {
+		const { getByText } = render(
+			<BrowserRouter>
+				<App />
+			</BrowserRouter>
+		);
+		expect(getByText('Import CSV výpisu')).toBeTruthy();
 	});
 });

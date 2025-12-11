@@ -1,43 +1,34 @@
-import { Link, Route, Routes } from 'react-router-dom';
+import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
+import { ImportPage } from '../pages/import-page';
+import { TransactionsPage } from '../pages/transactions-page';
+import { CategoriesPage } from '../pages/categories-page';
+import { SummaryPage } from '../pages/summary-page';
 
 export function App() {
 	return (
-		<div>
-			{/* START: routes */}
-			{/* These routes and navigation have been generated for you */}
-			{/* Feel free to move and update them to fit your needs */}
-			<br />
-			<hr />
-			<br />
-			<div role="navigation">
-				<ul>
-					<li>
-						<Link to="/">Home</Link>
-					</li>
-					<li>
-						<Link to="/page-2">Page 2</Link>
-					</li>
-				</ul>
-			</div>
-			<Routes>
-				<Route
-					path="/"
-					element={
-						<div>
-							This is the generated root route. <Link to="/page-2">Click here for page 2.</Link>
-						</div>
-					}
-				/>
-				<Route
-					path="/page-2"
-					element={
-						<div>
-							<Link to="/">Click here to go back to root page.</Link>
-						</div>
-					}
-				/>
-			</Routes>
-			{/* END: routes */}
+		<div className="app-shell">
+			<header className="app-header">
+				<div>
+					<p className="eyebrow">vydavky</p>
+					<h1>Finančný prehľad</h1>
+				</div>
+				<nav>
+					<NavLink to="/import">Import</NavLink>
+					<NavLink to="/transactions">Transakcie</NavLink>
+					<NavLink to="/summary">Prehľad</NavLink>
+					<NavLink to="/categories">Kategórie</NavLink>
+				</nav>
+			</header>
+			<main>
+				<Routes>
+					<Route path="/" element={<Navigate to="/import" replace />} />
+					<Route path="/import" element={<ImportPage />} />
+					<Route path="/transactions" element={<TransactionsPage />} />
+					<Route path="/summary" element={<SummaryPage />} />
+					<Route path="/categories" element={<CategoriesPage />} />
+					<Route path="*" element={<Navigate to="/import" replace />} />
+				</Routes>
+			</main>
 		</div>
 	);
 }
