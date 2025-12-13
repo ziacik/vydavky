@@ -8,6 +8,11 @@ export interface Transaction {
 	categoryId?: string;
 	character: TransactionCharacter;
 	tags: string[];
+	lockedFields?: {
+		category?: boolean;
+		character?: boolean;
+		tags?: boolean;
+	};
 	reference?: string;
 	transactionType?: string;
 	counterAccount?: string;

@@ -3,6 +3,8 @@ import { ImportPage } from '../pages/import-page';
 import { TransactionsPage } from '../pages/transactions-page';
 import { CategoriesPage } from '../pages/categories-page';
 import { SummaryPage } from '../pages/summary-page';
+import { RulesPage } from '../pages/rules-page';
+import { RecurringPage } from '../pages/recurring-page';
 
 export function App() {
 	return (
@@ -17,6 +19,8 @@ export function App() {
 					<NavLink to="/transactions">Transakcie</NavLink>
 					<NavLink to="/summary">Prehľad</NavLink>
 					<NavLink to="/categories">Kategórie</NavLink>
+					<NavLink to="/rules">Pravidlá</NavLink>
+					<NavLink to="/recurring">Opakované</NavLink>
 				</nav>
 			</header>
 			<main>
@@ -26,6 +30,8 @@ export function App() {
 					<Route path="/transactions" element={<TransactionsPage />} />
 					<Route path="/summary" element={<SummaryPage />} />
 					<Route path="/categories" element={<CategoriesPage />} />
+					<Route path="/rules" element={<RulesPage />} />
+					<Route path="/recurring" element={<RecurringPage />} />
 					<Route path="*" element={<Navigate to="/import" replace />} />
 				</Routes>
 			</main>

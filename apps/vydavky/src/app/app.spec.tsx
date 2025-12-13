@@ -23,6 +23,8 @@ describe('App', () => {
 		expect(getByText('Transakcie')).toBeTruthy();
 		expect(getByText('Prehľad')).toBeTruthy();
 		expect(getByText('Kategórie')).toBeTruthy();
+		expect(getByText('Pravidlá')).toBeTruthy();
+		expect(getByText('Opakované')).toBeTruthy();
 	});
 
 	it('defaults to the import page', () => {

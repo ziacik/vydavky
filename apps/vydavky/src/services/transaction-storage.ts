@@ -1,13 +1,19 @@
 import { Category, defaultCategories } from '../domain/category';
+import { Rule } from '../domain/rule';
 import { Transaction, TransactionCharacter } from '../domain/transaction';
+import { applyRules } from './rule-engine';
 
 const STORAGE_KEY = 'vydavky.transactions';
-const CURRENT_VERSION = 2;
+const CURRENT_VERSION = 3;
 
 export interface ImportSession {
 	id: string;
 	importedAt: string; // ISO datetime
 	sourceName?: string;
+	originalCount?: number;
+	importedCount?: number;
+	duplicateCount?: number;
+	ruleMatches?: number;
 }
 
 export interface StoredTransaction extends Transaction {
@@ -19,6 +25,7 @@ interface PersistedData {
 	imports: ImportSession[];
 	transactions: StoredTransaction[];
 	categories: Category[];
+	rules: Rule[];
 }
 
 const listeners = new Set<() => void>();
@@ -37,7 +44,40 @@ export interface TransactionMutation {
 	removeTags?: string[];
 }
 
-export function saveImport(params: { transactions: Transaction[]; sourceName?: string }): SaveImportResult {
+export interface ImportAnalysis {
+	unique: Transaction[];
+	duplicates: Transaction[];
+	duplicateCount: number;
+	fingerprints: string[];
+}
+
+export function analyzeImport(transactions: Transaction[]): ImportAnalysis {
+	const data = loadData();
+	const existingFingerprints = new Set(data.transactions.map((transaction) => fingerprint(transaction)));
+	const unique: Transaction[] = [];
+	const duplicates: Transaction[] = [];
+	const fingerprints: string[] = [];
+
+	transactions.forEach((transaction) => {
+		const normalized = ensureTransactionDefaults(transaction);
+		const key = fingerprint(normalized);
+		if (existingFingerprints.has(key)) {
+			duplicates.push(normalized);
+		} else {
+			unique.push(normalized);
+			existingFingerprints.add(key);
+		}
+		fingerprints.push(key);
+	});
+
+	return { unique, duplicates, duplicateCount: duplicates.length, fingerprints };
+}
+
+export function saveImport(params: {
+	transactions: Transaction[];
+	sourceName?: string;
+	stats?: { ruleMatches?: number; duplicateCount?: number; originalCount?: number };
+}): SaveImportResult {
 	const data = loadData();
 	const existingFingerprints = new Set(data.transactions.map((transaction) => fingerprint(transaction)));
 
@@ -64,6 +104,10 @@ export function saveImport(params: { transactions: Transaction[]; sourceName?: s
 		id: createId(),
 		importedAt: new Date().toISOString(),
 		sourceName: params.sourceName,
+		importedCount: uniqueTransactions.length,
+		duplicateCount: params.stats?.duplicateCount ?? skipped,
+		originalCount: params.stats?.originalCount ?? params.transactions.length,
+		ruleMatches: params.stats?.ruleMatches ?? 0,
 	};
 
 	const storedTransactions = uniqueTransactions.map<StoredTransaction>((transaction) => ({
@@ -92,6 +136,10 @@ export function getImports(): ImportSession[] {
 
 export function getCategories(): Category[] {
 	return loadData().categories;
+}
+
+export function getRules(): Rule[] {
+	return loadData().rules;
 }
 
 export function createCategory(name: string, color?: string): Category {
@@ -134,6 +182,59 @@ export function deleteCategory(id: string): void {
 	persist({ ...data, categories, transactions });
 }
 
+export function createRule(rule: Omit<Rule, 'id' | 'order'>): Rule {
+	const data = loadData();
+	const nextRule: Rule = { ...rule, id: createId(), order: rule.order ?? data.rules.length + 1 };
+	const rules = [...data.rules, nextRule].map((r, index) => ({ ...r, order: index + 1 }));
+	persist({ ...data, rules });
+	return nextRule;
+}
+
+export function updateRule(id: string, updates: Partial<Omit<Rule, 'id'>>): Rule | null {
+	const data = loadData();
+	const rules = data.rules.map((rule) => (rule.id === id ? { ...rule, ...updates } : rule));
+	const updated = rules.find((rule) => rule.id === id) ?? null;
+	if (!updated) {
+		return null;
+	}
+	persist({ ...data, rules });
+	return updated;
+}
+
+export function deleteRule(id: string): void {
+	const data = loadData();
+	const rules = data.rules.filter((rule) => rule.id !== id).map((rule, index) => ({ ...rule, order: index + 1 }));
+	persist({ ...data, rules });
+}
+
+export function reorderRule(id: string, direction: 'up' | 'down'): Rule[] {
+	const data = loadData();
+	const rules = [...data.rules].sort((a, b) => a.order - b.order);
+	const index = rules.findIndex((rule) => rule.id === id);
+	if (index === -1) {
+		return rules;
+	}
+	const targetIndex = direction === 'up' ? index - 1 : index + 1;
+	if (targetIndex < 0 || targetIndex >= rules.length) {
+		return rules;
+	}
+	const temp = rules[index];
+	rules[index] = rules[targetIndex];
+	rules[targetIndex] = temp;
+	const normalized = rules.map((rule, idx) => ({ ...rule, order: idx + 1 }));
+	persist({ ...data, rules: normalized });
+	return normalized;
+}
+
+export function applyRulesToAll(options?: { respectLocks?: boolean }): { updated: number; stats: ReturnType<typeof applyRules>['stats'] } {
+	const data = loadData();
+	const { transactions, stats } = applyRules(data.transactions, data.rules, {
+		respectLocks: options?.respectLocks ?? true,
+	});
+	persist({ ...data, transactions });
+	return { updated: transactions.length, stats };
+}
+
 export function updateTransaction(id: string, mutation: TransactionMutation): StoredTransaction | null {
 	const data = loadData();
 	let updatedTransaction: StoredTransaction | null = null;
@@ -142,7 +243,7 @@ export function updateTransaction(id: string, mutation: TransactionMutation): St
 			return transaction;
 		}
 
-		updatedTransaction = applyMutation(transaction, mutation);
+		updatedTransaction = applyMutation(transaction, mutation, true);
 		return updatedTransaction;
 	});
 
@@ -167,7 +268,7 @@ export function bulkUpdateTransactions(ids: string[], mutation: TransactionMutat
 			return transaction;
 		}
 
-		const next = applyMutation(transaction, mutation);
+		const next = applyMutation(transaction, mutation, true);
 		updated.push(next);
 		return next;
 	});
@@ -181,7 +282,7 @@ export function subscribe(listener: () => void): () => void {
 	return () => listeners.delete(listener);
 }
 
-function applyMutation(transaction: StoredTransaction, mutation: TransactionMutation): StoredTransaction {
+function applyMutation(transaction: StoredTransaction, mutation: TransactionMutation, lockFields = false): StoredTransaction {
 	let nextTags = transaction.tags;
 
 	if (mutation.setTags) {
@@ -195,11 +296,26 @@ function applyMutation(transaction: StoredTransaction, mutation: TransactionMuta
 		}
 	}
 
+	const lockedFields = { ...(transaction.lockedFields ?? {}) };
+
+	if (lockFields) {
+		if ('categoryId' in mutation) {
+			lockedFields.category = true;
+		}
+		if (mutation.character) {
+			lockedFields.character = true;
+		}
+		if (mutation.setTags || mutation.addTags || mutation.removeTags) {
+			lockedFields.tags = true;
+		}
+	}
+
 	return {
 		...transaction,
 		categoryId: mutation.categoryId === null ? undefined : mutation.categoryId ?? transaction.categoryId,
 		character: mutation.character ?? transaction.character,
 		tags: nextTags,
+		lockedFields: Object.keys(lockedFields).length ? lockedFields : transaction.lockedFields,
 	};
 }
 
@@ -232,11 +348,12 @@ function normalizeTags(tags: string[]): string[] {
 	return result;
 }
 
-function ensureTransactionDefaults(transaction: Transaction): Transaction {
+export function ensureTransactionDefaults(transaction: Transaction): Transaction {
 	return {
 		...transaction,
 		character: transaction.character ?? 'regular',
 		tags: transaction.tags ?? [],
+		lockedFields: transaction.lockedFields ?? {},
 	};
 }
 
@@ -268,7 +385,8 @@ function migrateData(input?: Partial<PersistedData>): { data: PersistedData; cha
 		changed = true;
 	} else {
 		const categories = input.categories?.length ? input.categories : cloneDefaultCategories();
-		changed = !input.categories?.length;
+		const rules = input.rules ?? [];
+		changed = !input.categories?.length || !input.rules;
 		const transactions = (input.transactions ?? []).map((transaction) => ensureTransactionDefaults(transaction));
 		if ((input.transactions ?? []).some((transaction) => !('character' in transaction) || !('tags' in transaction))) {
 			changed = true;
@@ -282,6 +400,7 @@ function migrateData(input?: Partial<PersistedData>): { data: PersistedData; cha
 			imports: input.imports ?? [],
 			transactions,
 			categories,
+			rules,
 		};
 	}
 
@@ -294,6 +413,7 @@ function createInitialData(): PersistedData {
 		imports: [],
 		transactions: [],
 		categories: cloneDefaultCategories(),
+		rules: [],
 	};
 }
 
@@ -327,7 +447,7 @@ function isStorageAvailable(): boolean {
 	return typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
 }
 
-function createId(): string {
+export function createId(): string {
 	if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
 		return crypto.randomUUID();
 	}
@@ -335,7 +455,7 @@ function createId(): string {
 	return Math.random().toString(36).slice(2);
 }
 
-function fingerprint(transaction: Transaction | StoredTransaction): string {
+export function fingerprint(transaction: Transaction | StoredTransaction): string {
 	return JSON.stringify([
 		transaction.date,
 		transaction.amount.toFixed(2),

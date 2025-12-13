@@ -215,6 +215,13 @@ section {
 	gap: 0.5rem;
 }
 
+.actions-row {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+	flex-wrap: wrap;
+}
+
 .table-wrapper {
 	overflow-x: auto;
 	background: white;
@@ -446,8 +453,71 @@ tbody tr:last-child td {
 
 .transaction-detail .tag-input button,
 .bulk-edit-bar button,
-.category-form button {
+.category-form button,
+.rule-form button {
 	padding: 0.4rem 1rem;
+}
+
+.rule-form {
+	display: flex;
+	flex-direction: column;
+	gap: 1rem;
+}
+
+.rule-grid,
+.actions-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+	gap: 0.75rem;
+}
+
+.conditions {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+}
+
+.condition-row {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+	gap: 0.5rem;
+	align-items: center;
+}
+
+.rule-list {
+	display: flex;
+	flex-direction: column;
+	gap: 1rem;
+}
+
+.rule-item {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+}
+
+.rule-header {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 1rem;
+}
+
+.rule-actions {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.checkbox-row {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	font-size: 0.9rem;
+}
+
+.actions-grid label {
+	min-width: 180px;
 }
 
 @media (max-width: 960px) {
